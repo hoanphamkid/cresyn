@@ -317,6 +317,8 @@ export async function handleApi(request: Request) {
     if (error instanceof HttpError) return json({ error: error.message }, error.status)
     if (error instanceof AttendanceInputError) return json({ error: error.message }, 422)
     if (error instanceof z.ZodError) return json({ error: error.issues.some((issue) => issue.path[0] === 'password') ? 'Mật khẩu cần từ 12 đến 128 ký tự.' : 'Dữ liệu yêu cầu không hợp lệ.' }, 400)
+    // Keep deployment failures diagnosable without logging credentials or personal data.
+    console.error('API unavailable', { errorType: error instanceof Error ? error.name : 'UnknownError' })
     return json({ error: 'Dịch vụ tạm thời không khả dụng. Kiểm tra cấu hình máy chủ rồi thử lại.' }, 503)
   }
 }
