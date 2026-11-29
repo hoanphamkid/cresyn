@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { addMonths, localDate, type Attendance } from '../shared/attendance'
 import { totalPaidShifts } from '../shared/paidShifts'
 import { createInvite } from '../server/middleware/auth'
-import { AttendanceRows, Employees, Users } from '../server/models/database'
+import { AttendanceRows, Employees, PayrollPlans, PayrollStatuses, Users } from '../server/models/database'
 import { RetryableSyncError } from '../server/providers/attendance'
 import { handleApi } from '../server/services/api'
 import { syncAttendance } from '../server/services/sync'
@@ -53,6 +53,57 @@ afterAll(async () => {
 })
 
 describe('Attendance API with MongoDB', () => {
+  it('saves arbitrary dates per week, migrates legacy size, locks earlier weeks and persists empty weeks', async () => {
+    const id = 'FLEXIBLE-WEEKS'
+    const cookie = await register('weeks@example.test', id)
+    const user = await Users.findOne({ employeeId: id }).orFail()
+    const dates = Array.from({ length: 11 }, (_, index) => `2026-10-${21 + index}`)
+    const records = dates.map((date) => ({ ...row, employeeId: id, date }))
+    expect((await send('/attendance/import', 'POST', { cookie, data: records })).status).toBe(200)
+    const config = await (await send('/settings', 'GET', { cookie })).json()
+    await send('/settings', 'PUT', { cookie, data: { ...config, payrollStartDate: '2026-10-21', salary: { ...config.salary, night: 100 } } })
+    await PayrollPlans.create({ userId: user._id, month: '2026-10', groupSize: 7, dates })
+    await PayrollStatuses.create({ userId: user._id, month: '2026-10', groupNumber: 2, status: 'received' })
+    const read = async () => (await send('/salary?month=2026-10', 'GET', { cookie })).json()
+    const save = (groupNumber: number, days: string[]) => send('/salary/plan', 'PUT', { cookie, data: { month: '2026-10', groupNumber, dates: days } })
+    expect((await read()).groups.map((group: { days: unknown[] }) => group.days.length)).toEqual([7, 4])
+    // Nine selected days stay together in week 1; later weeks never double count them.
+    expect((await save(1, dates.slice(0, 9))).status).toBe(200)
+    const result = await read()
+    expect(result).not.toHaveProperty('groupSize')
+    expect(result.groups[0]).toMatchObject({ number: 1, total: 900 })
+    expect(result.groups[0].days.map((day: { date: string }) => day.date)).toEqual(dates.slice(0, 9))
+    expect(result.groups[1]).toMatchObject({ number: 2, total: 200, status: 'received' })
+    const stored = await PayrollPlans.findOne({ userId: user._id }).lean()
+    expect(stored).not.toHaveProperty('groupSize')
+    expect(stored?.groups?.[0].dates).toHaveLength(9)
+    expect((await save(2, [dates[0]])).status).toBe(409)
+    expect((await save(1, [dates[0], dates[0]])).status).toBe(400)
+    expect((await save(1, ['2026-11-01'])).status).toBe(400)
+    expect((await save(1, ['2026-10-20'])).status).toBe(400)
+    expect((await send('/salary/plan', 'PUT', { cookie, data: { month: '2026-10', groupSize: 7, dates } })).status).toBe(400)
+    // Clearing week 1 keeps week 2's identity, dates, status and amount.
+    expect((await save(1, [])).status).toBe(200)
+    const cleared = await read()
+    expect(cleared.groups[0]).toMatchObject({ number: 1, days: [], total: 0 })
+    expect(cleared.groups[1]).toEqual(result.groups[1])
+    expect(cleared.estimate.total).toBe(200)
+    expect((await save(1, dates.slice(0, 9))).status).toBe(200)
+    expect((await save(3, [])).status).toBe(200)
+    expect((await read()).groups[2]).toMatchObject({ number: 3, days: [], total: 0 })
+    expect((await save(1, [])).status).toBe(200)
+    expect((await save(2, [])).status).toBe(200)
+    expect((await read()).estimate.total).toBe(0)
+    expect(await PayrollPlans.countDocuments({ userId: user._id })).toBe(1)
+    expect((await send('/salary/plan', 'PUT', { cookie: bob, data: { month: '2026-10', groupNumber: 1, dates: [dates[0]] } })).status).toBe(400)
+    expect((await read()).groups[0].days).toEqual([])
+    const exported = await (await send('/personal/export', 'GET', { cookie })).json()
+    expect(exported.payrollPlans).toHaveLength(1)
+    expect(exported.payrollStatuses[0]).toMatchObject({ groupNumber: 2, status: 'received' })
+    expect((await send('/personal/data', 'DELETE', { cookie })).status).toBe(200)
+    expect(await PayrollPlans.countDocuments({ userId: user._id })).toBe(0)
+    expect(await PayrollStatuses.countDocuments({ userId: user._id })).toBe(0)
+  })
   it('requires authentication, enforces invite identity and rejects cross-origin writes', async () => {
     expect((await send('/profile')).status).toBe(401)
     expect((await send('/attendance/import', 'POST', { cookie: alice, data: [row], site: 'https://elsewhere.test' })).status).toBe(403)

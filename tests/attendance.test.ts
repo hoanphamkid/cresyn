@@ -68,23 +68,23 @@ describe('Attendance calculations', () => {
     expect(estimateSalaryFromAttendance(rows, config)).toMatchObject({ ...estimateSalary(rows, config), basis: 'standard' })
   })
 
-  it('keeps three-day group numbers anchored across calendar months', () => {
+  it('prices explicit week dates after the start date without inserting or splitting days', () => {
     const settings: Settings = { theme: 'system', salary: { ...defaultSalary, allowance: 20_000 }, payrollStartDate: '2026-10-21',
       paidShifts: { rates: { dayLong: 350_000, dayStandard: 230_000, nightLong: 400_000, nightStandard: 280_000, sundayDay: 500_000, sundayNight: 550_000 } } }
     const rows = ['2026-10-20', '2026-10-21', '2026-10-23', '2026-10-31', '2026-11-01'].map((date) => ({ ...row, date }))
     const october = estimateMonthPay(rows, '2026-10', settings)
-    const groups = groupPayrollDays(october, settings)
+    const groups = groupPayrollDays(october, settings, [{ number: 1, dates: ['2026-10-21', '2026-10-22', '2026-10-23'] }, { number: 4, dates: ['2026-10-30', '2026-10-31'] }])
     expect(october.estimate).toMatchObject({ eligible: 3, total: 1_220_000 })
     expect(groups[0]).toEqual({ number: 1, total: 800_000, days: [
       { date: '2026-10-21', amount: 400_000 }, { date: '2026-10-22', amount: null }, { date: '2026-10-23', amount: 400_000 },
     ] })
     expect(groups.at(-1)).toMatchObject({ number: 4, total: 400_000, days: [{ date: '2026-10-30' }, { date: '2026-10-31' }] })
-    const november = groupPayrollDays(estimateMonthPay(rows, '2026-11', settings), settings)
+    const november = groupPayrollDays(estimateMonthPay(rows, '2026-11', settings), settings, [{ number: 4, dates: ['2026-11-01'] }, { number: 5, dates: [] }])
     expect(november[0]).toEqual({ number: 4, total: 550_000, days: [{ date: '2026-11-01', amount: 550_000 }] })
-    expect(november[1].days.map(({ date }) => date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-04'])
+    expect(november[1]).toEqual({ number: 5, days: [], total: 0 })
     const september = estimateMonthPay(rows, '2026-09', settings)
     expect(september.estimate.total).toBe(0)
-    expect(groupPayrollDays(september, settings)).toEqual([])
+    expect(groupPayrollDays(september, settings, [])).toEqual([])
   })
 
   it('reconciles displayed daily overtime with a once-rounded monthly amount', () => {
@@ -92,7 +92,7 @@ describe('Attendance calculations', () => {
     const rows = ['2026-11-01', '2026-11-02'].map((date) => ({ ...row, date, shiftCode: '8H_THAYDOI', checkIn: '08:00:00', checkOut: '16:00:01' }))
     const month = estimateMonthPay(rows, '2026-11', settings)
     expect(month.estimate.total).toBe(201)
-    expect(groupPayrollDays(month, settings)[0]).toMatchObject({ total: 201, days: [{ amount: 101 }, { amount: 100 }, { amount: null }] })
+    expect(groupPayrollDays(month, settings, [{ number: 1, dates: rows.map((row) => row.date) }])[0]).toMatchObject({ total: 201, days: [{ amount: 101 }, { amount: 100 }] })
   })
 
   it('deduplicates identical rows and rejects conflicting dates or another employee', () => {

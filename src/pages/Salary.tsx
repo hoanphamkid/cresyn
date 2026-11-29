@@ -1,4 +1,4 @@
-import { Check, CircleHelp, Pencil, Wallet, X } from 'lucide-react'
+import { Check, CircleHelp, Pencil, Plus, Wallet, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { hasPaidShiftRates, paidShiftKinds, paidShiftLabels } from '../../shared/paidShifts'
 import type { SalarySettings, ShiftRates } from '../../shared/schemas'
@@ -10,7 +10,10 @@ import type { Salary as SalaryData } from '../types'
 import { hours, longDate, money, shortDate } from '../utils/format'
 import { monthRange, missing, shiftOf, type Attendance as AttendanceRow } from '../../shared/attendance'
 
-function PayrollDatePicker({ month, rows, selected, locked, onChange, onConfirm, onClose }: { month: string; rows: AttendanceRow[]; selected: string[]; locked: string[]; onChange: (dates: string[]) => void; onConfirm: () => void; onClose: () => void }) {
+function PayrollDatePicker({ month, rows, selected, locked, groupNumber, startDate, saving, error, onChange, onConfirm, onClose }: {
+  month: string; rows: AttendanceRow[]; selected: string[]; locked: string[]; groupNumber: number; startDate?: string | null;
+  saving: boolean; error: string; onChange: (dates: string[]) => void; onConfirm: () => void; onClose: () => void;
+}) {
   const start = new Date(`${month}-01T00:00:00Z`)
   const offset = (start.getUTCDay() + 6) % 7
   const days = Number(monthRange(month).to.slice(8))
@@ -19,20 +22,21 @@ function PayrollDatePicker({ month, rows, selected, locked, onChange, onConfirm,
   const lockedDates = new Set(locked)
   return <div className="payroll-picker-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <section className="payroll-picker panel" role="dialog" aria-modal="true" aria-labelledby="payroll-picker-title">
-      <header><div><h2 id="payroll-picker-title">Chọn ngày công</h2><p>Tích các ngày thuộc tuần này rồi xác nhận.</p></div><button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng"><X size={18} /></button></header>
+      <header><div><h2 id="payroll-picker-title">Chọn ngày cho Tuần {groupNumber}</h2><p>Tất cả ngày được chọn sẽ nằm trong tuần này.</p><p>Ngày tô tối đã thuộc tuần trước hoặc trước ngày bắt đầu.</p></div><button type="button" className="icon-btn" onClick={onClose} disabled={saving} aria-label="Đóng"><X size={18} /></button></header>
       <div className="payroll-picker-grid">{['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => <strong key={day}>{day}</strong>)}
         {Array.from({ length: offset }, (_, index) => <span key={`blank-${index}`} />)}
         {Array.from({ length: days }, (_, index) => {
           const date = `${month}-${String(index + 1).padStart(2, '0')}`
           const row = lookup.get(date)
           const active = picked.has(date)
-          const isLocked = lockedDates.has(date)
-          return <button type="button" key={date} disabled={!row || isLocked} className={`payroll-picker-day ${active ? 'selected' : ''} ${isLocked ? 'locked' : ''} ${row ? `calendar-${missing(row) ? 'missing' : shiftOf(row)}` : 'empty'}`} onClick={() => onChange(active ? selected.filter((item) => item !== date) : [...selected, date].sort())}>
+          const isLocked = lockedDates.has(date) || !!startDate && date < startDate
+          return <button type="button" key={date} aria-label={`Ngày ${longDate(date)}`} aria-pressed={active} disabled={saving || (!row && !active) || isLocked} className={`payroll-picker-day ${active ? 'selected' : ''} ${isLocked ? 'locked' : ''} ${row ? `calendar-${missing(row) ? 'missing' : shiftOf(row)}` : 'empty'}`} onClick={() => onChange(active ? selected.filter((item) => item !== date) : [...selected, date].sort())}>
             <b>{index + 1}</b><span>{row ? missing(row) ? 'Thiếu dữ liệu' : shiftOf(row) === 'night' ? 'Ca đêm' : 'Ca ngày' : 'Chưa có dữ liệu'}</span>{active && <Check size={14} />}
           </button>
         })}
       </div>
-      <footer><span>{selected.length} ngày đã chọn</span><button type="button" className="btn btn-primary" onClick={onConfirm}>Xác nhận ngày</button></footer>
+      {error && <ErrorBlock error={error} />}
+      <footer><span>{selected.length} ngày đã chọn <button type="button" className="text-btn" disabled={saving || !selected.length} onClick={() => onChange([])}>Bỏ chọn tất cả</button></span><button type="button" className="btn btn-primary" disabled={saving} onClick={onConfirm}>{saving ? 'Đang lưu…' : 'Xác nhận ngày'}</button></footer>
     </section>
   </div>
 }
@@ -53,7 +57,7 @@ const emptyRates: ShiftRates = { dayLong: 0, dayStandard: 0, nightLong: 0, night
 export default function Salary() {
   const { version, month, setMonth, settings, saveSettings, refresh } = useWork()
   const { data, error } = useResource<SalaryData>(`/salary?month=${month}`, version)
-  const { data: attendanceData } = useResource<{ rows: AttendanceRow[] }>(`/attendance?month=${month}`, version)
+  const { data: attendanceData, error: attendanceError } = useResource<{ rows: AttendanceRow[] }>(`/attendance?month=${month}`, version)
   const [draft, setDraft] = useState(settings.salary)
   const [rateDraft, setRateDraft] = useState(settings.paidShifts?.rates ?? emptyRates)
   const [startDate, setStartDate] = useState(settings.payrollStartDate ?? '')
@@ -65,28 +69,27 @@ export default function Salary() {
   const [statusSaving, setStatusSaving] = useState<number | null>(null)
   const [pickerGroup, setPickerGroup] = useState<number | null>(null)
   const [pickerDates, setPickerDates] = useState<string[]>([])
-  const [groupSize, setGroupSize] = useState<3 | 7>(3)
-  const [selectedDates, setSelectedDates] = useState<string[]>([])
-  const [showDatePicker, setShowDatePicker] = useState(false)
+  const [pickerSaving, setPickerSaving] = useState(false)
+  const [pickerError, setPickerError] = useState('')
+  const [statusError, setStatusError] = useState('')
   useEffect(() => setDraft(settings.salary), [settings.salary])
   useEffect(() => setRateDraft(settings.paidShifts?.rates ?? emptyRates), [settings.paidShifts])
   useEffect(() => setStartDate(settings.payrollStartDate ?? ''), [settings.payrollStartDate])
   useEffect(() => setStatusOverrides({}), [month])
-  useEffect(() => { setPickerGroup(null); setPickerDates([]) }, [month])
-  useEffect(() => { if (data) { setGroupSize(data.groupSize); setSelectedDates(data.selectedDates) } }, [data])
+  useEffect(() => { setPickerGroup(null); setPickerDates([]); setPickerError(''); setStatusError('') }, [month])
   const estimate = data?.estimate
   const byShift = estimate?.basis === 'shiftRates'
   const startMonth = settings.payrollStartDate?.slice(0, 7)
-  const openPicker = (groupNumber: number) => { const group = data?.groups.find((item) => item.number === groupNumber); setPickerGroup(groupNumber); setPickerDates(group?.days.map((day) => day.date) ?? []) }
+  const openPicker = (groupNumber: number) => { const group = data?.groups.find((item) => item.number === groupNumber); setPickerError(''); setPickerGroup(groupNumber); setPickerDates(group?.days.map((day) => day.date) ?? []) }
   const confirmPicker = async () => {
     if (!data || pickerGroup === null) return
-    const before = data.groups.slice(0, pickerGroup - 1).flatMap((group) => group.days.map((day) => day.date))
-    const after = data.groups.slice(pickerGroup).flatMap((group) => group.days.map((day) => day.date))
-    const current = data.groups[pickerGroup - 1]?.days.map((day) => day.date) ?? []
-    const dates = [...before, ...pickerDates, ...after.filter((date) => !current.includes(date) && !pickerDates.includes(date))]
-    await api('/salary/plan', { method: 'PUT', data: { month, groupSize, dates } }); setPickerGroup(null); refresh()
+    setPickerSaving(true); setPickerError('')
+    try {
+      await api('/salary/plan', { method: 'PUT', data: { month, groupNumber: pickerGroup, dates: pickerDates } })
+      setPickerGroup(null); refresh()
+    } catch (error) { setPickerError((error as Error).message) }
+    finally { setPickerSaving(false) }
   }
-  const savePlan = async () => { await api('/salary/plan', { method: 'PUT', data: { month, groupSize, dates: selectedDates } }); setShowDatePicker(false); refresh() }
   return <><PageTitle title="Tiền lương" description="Ước tính thu nhập từ các ca chấm công trong tháng."><MonthControl month={month} onChange={setMonth} /></PageTitle>
     {error ? <ErrorBlock error={error} retry={refresh} /> : !data || !estimate ? <Skeleton /> : <><section className="panel padded salary-result">
       <span className="metric-icon tone-green"><Wallet size={21} /></span><h2>Lương dự kiến</h2><strong className="total-pay">{money(estimate.total)}</strong>
@@ -124,21 +127,23 @@ export default function Salary() {
       </form>}
     </section>
     <section className="panel padded" aria-labelledby="payroll-groups-title">
-      <div className="section-head"><div><h2 id="payroll-groups-title">Lương theo nhóm {groupSize} ngày</h2>
+      <div className="section-head"><div><h2 id="payroll-groups-title">Lương theo tuần</h2>
         {settings.payrollStartDate && <p>Bắt đầu tính từ {longDate(settings.payrollStartDate)}</p>}</div>
         {startMonth && startMonth !== month && <button className="text-btn" onClick={() => setMonth(startMonth)}>Về tháng bắt đầu</button>}
       </div>
-      <div className="payroll-plan-controls"><button type="button" className="btn btn-secondary" onClick={() => setShowDatePicker(!showDatePicker)}>{showDatePicker ? 'Ẩn ngày công' : 'Chọn ngày công'}</button><button type="button" className="btn btn-primary" onClick={() => void savePlan()}>Lưu thay đổi</button></div>
-      <p className="payroll-plan-summary"><strong>{selectedDates.length}</strong> ngày đã chọn</p>
-      {showDatePicker && <div className="payroll-date-picker"><div className="payroll-date-picker-head"><p>Chỉ tích những ngày muốn tính lương. Bỏ ngày nghỉ và tích ngày làm bù.</p><div><button type="button" className="text-btn" onClick={() => setSelectedDates(data.availableDates)}>Chọn tất cả</button><button type="button" className="text-btn" onClick={() => setSelectedDates([])}>Bỏ chọn</button></div></div><div>{data.availableDates.map((date) => <label key={date}><input type="checkbox" checked={selectedDates.includes(date)} onChange={(event) => setSelectedDates((current) => event.target.checked ? [...current, date].sort() : current.filter((item) => item !== date))} /><span>{shortDate(date)}</span></label>)}</div></div>}
+      <p className="payroll-plan-summary">Bấm bút để chọn ngày cho từng tuần. Số ngày do bạn chọn.</p>
+      {attendanceError && <ErrorBlock error={attendanceError} retry={refresh} />}
+      {statusError && <ErrorBlock error={statusError} />}
       {data.groups.length ? <div className="payroll-groups">{data.groups.map((group) => { const status = statusOverrides[group.number] ?? group.status ?? 'held'; const nextStatus = status === 'received' ? 'held' : 'received'; return <article key={group.number} className={`payroll-group payroll-${status}`}>
-        <header><div><h3>Tuần {group.number}</h3><button type="button" className="payroll-edit-days" onClick={() => openPicker(group.number)} aria-label={`Chỉnh ngày Tuần ${group.number}`}><Pencil size={13} /></button><button type="button" className={`payroll-status payroll-status-${status}`} disabled={statusSaving === group.number}
-          onClick={() => { setStatusSaving(group.number); void api('/salary/status', { method: 'PUT', data: { month, groupNumber: group.number, status: nextStatus } }).then(() => setStatusOverrides((current) => ({ ...current, [group.number]: nextStatus }))).catch(() => undefined).finally(() => setStatusSaving(null)) }}>
-          {status === 'received' ? 'Đã nhận' : 'Đang giữ lương'}</button></div><strong>{money(group.total)}</strong></header>
+        <header><div><h3>Tuần {group.number}</h3><button type="button" className={`payroll-status payroll-status-${status}`} disabled={statusSaving !== null}
+          onClick={() => { setStatusError(''); setStatusSaving(group.number); void api('/salary/status', { method: 'PUT', data: { month, groupNumber: group.number, status: nextStatus } }).then(() => setStatusOverrides((current) => ({ ...current, [group.number]: nextStatus }))).catch((error: Error) => setStatusError(error.message)).finally(() => setStatusSaving(null)) }}>
+          {status === 'received' ? 'Đã nhận' : 'Đang giữ lương'}</button></div><button type="button" className="payroll-edit-days" disabled={!attendanceData} onClick={() => openPicker(group.number)} aria-label={`Chỉnh ngày Tuần ${group.number}`}><Pencil size={16} /></button><strong>{money(group.total)}</strong></header>
+        <p className="payroll-plan-summary">{group.days.length ? `${group.days.length} ngày đã chọn` : 'Chưa chọn ngày công. Bấm bút để thêm ngày.'}</p>
         <ul>{group.days.map(({ date, amount }, index) => <li key={`${group.number}-${index}`}><time dateTime={date}>Ngày {shortDate(date)}</time>
           {amount === null ? <span aria-label="Chưa có lương dự kiến">—</span> : <strong>{money(amount)}</strong>}</li>)}</ul>
       </article>})}</div> : <p className="muted">Tháng này nằm trước ngày bắt đầu tính lương.</p>}
-      {pickerGroup !== null && attendanceData && <PayrollDatePicker month={month} rows={attendanceData.rows} selected={pickerDates} locked={data.groups.slice(0, pickerGroup - 1).flatMap((group) => group.days.map((day) => day.date))} onChange={setPickerDates} onConfirm={() => void confirmPicker()} onClose={() => setPickerGroup(null)} />}
+      {(!settings.payrollStartDate || month >= settings.payrollStartDate.slice(0, 7)) && <button type="button" className="btn btn-secondary payroll-add-week" disabled={!attendanceData} onClick={() => openPicker(Math.max(0, ...data.groups.map((group) => group.number)) + 1)}><Plus size={16} />Thêm tuần</button>}
+      {pickerGroup !== null && attendanceData && <PayrollDatePicker month={month} rows={attendanceData.rows} selected={pickerDates} locked={data.groups.filter((group) => group.number < pickerGroup).flatMap((group) => group.days.map((day) => day.date))} groupNumber={pickerGroup} startDate={settings.payrollStartDate} saving={pickerSaving} error={pickerError} onChange={setPickerDates} onConfirm={() => void confirmPicker()} onClose={() => { if (!pickerSaving) setPickerGroup(null) }} />}
     </section></>}
   </>
 }

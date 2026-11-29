@@ -1,8 +1,7 @@
 import { estimateSalary, monthRange, type Attendance, type Settings } from './attendance'
 import { estimateDailyRate, estimateSalaryFromAttendance } from './paidShifts'
 
-const dayMs = 86_400_000
-const groupSize = 3
+export type PayrollSelection = { number: number; dates: string[] }
 
 export type PayrollGroup = {
   number: number
@@ -21,23 +20,14 @@ export function estimateMonthPay(rows: Attendance[], month: string, settings: Se
   return { estimate, anchor, start, end: to, entries }
 }
 
-const dayTime = (date: string) => Date.parse(`${date}T00:00:00Z`)
-
-export function groupPayrollDays(month: ReturnType<typeof estimateMonthPay>, settings: Settings, selectedDates?: string[], configuredSize = 3): PayrollGroup[] {
+export function groupPayrollDays(month: ReturnType<typeof estimateMonthPay>, settings: Settings, selections: PayrollSelection[]): PayrollGroup[] {
   const entries = new Map(month.entries.map((row) => [row.date, row]))
-  const anchor = dayTime(month.anchor)
-  const end = dayTime(month.end)
-  const groupSizeDays = configuredSize === 7 ? 7 : 3
-  const customDates = selectedDates !== undefined
-  const dates = customDates ? selectedDates.filter((date) => date >= month.start && date <= month.end).sort() : Array.from({ length: Math.max(0, Math.floor((end - dayTime(month.start)) / dayMs) + 1) }, (_, index) => new Date(dayTime(month.start) + index * dayMs).toISOString().slice(0, 10))
-  const groups: PayrollGroup[] = []
+  const dates = [...new Set(selections.flatMap((group) => group.dates))].sort()
+  const amounts = new Map<string, number | null>()
   let overtimeSeconds = 0
   let roundedOvertime = 0
 
-  for (let index = 0; index < dates.length; index += 1) {
-    const date = dates[index]
-    const time = dayTime(date)
-    const number = customDates ? Math.floor(index / groupSizeDays) + 1 : Math.floor((time - anchor) / (groupSizeDays * dayMs)) + 1
+  for (const date of dates) {
     const row = entries.get(date)
     let amount: number | null = null
     if (row && month.estimate.basis === 'shiftRates') {
@@ -53,13 +43,10 @@ export function groupPayrollDays(month: ReturnType<typeof estimateMonthPay>, set
       }
     }
 
-    let group = groups.at(-1)
-    if (group?.number !== number) {
-      group = { number, total: 0, days: [] }
-      groups.push(group)
-    }
-    group.days.push({ date, amount })
-    group.total += amount ?? 0
+    amounts.set(date, amount)
   }
-  return groups
+  return selections.map(({ number, dates }) => {
+    const days = [...new Set(dates)].sort().map((date) => ({ date, amount: amounts.get(date) ?? null }))
+    return { number, days, total: days.reduce((sum, day) => sum + (day.amount ?? 0), 0) }
+  })
 }

@@ -48,7 +48,10 @@ payrollStatus.index({ userId: 1, month: 1, groupNumber: 1 }, { unique: true })
 export const PayrollStatuses = model('PayrollStatus', payrollStatus)
 
 const payrollPlan = new Schema({
-  userId: account, month: string, groupSize: { type: Number, enum: [3, 7], required: true },
+  userId: account, month: string,
+  groups: { type: [new Schema({ number: { type: Number, required: true }, dates: { type: [String], default: [] } }, { _id: false })], default: undefined },
+  // Read old plans until their next edit; new writes store explicit groups only.
+  groupSize: Number,
   dates: { type: [String], default: [] },
 }, { collection: 'payrollPlans', timestamps: true })
 payrollPlan.index({ userId: 1, month: 1 }, { unique: true })

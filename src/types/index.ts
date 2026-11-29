@@ -17,5 +17,5 @@ type Punch = { date: string; time: string | null }
 export type Dashboard = { rows: Attendance[]; summary: Summary; salary: Estimate; sync: Sync; latest: { checkIn: Punch | null; checkOut: Punch | null }; current: Attendance | null }
 export type Monthly = Summary & { month: string; salary: number | null }
 export type Statistics = { months: Monthly[]; sync: Sync }
-export type Salary = { estimate: Estimate; config: SalarySettings; groupSize: 3 | 7; selectedDates: string[]; availableDates: string[]; groups: PayrollGroup[] }
+export type Salary = { estimate: Estimate; config: SalarySettings; groups: PayrollGroup[] }
 export type PersonalExport = { account: Pick<Profile, 'email' | 'employeeId'>; attendance: Attendance[]; manualAttendance: ManualAttendanceEntry[]; settings: Settings; history: SyncLog[] }

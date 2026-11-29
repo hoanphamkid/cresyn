@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { type ClientSession } from 'mongoose'
 import { addMonths, localDate, type Attendance } from '../../shared/attendance'
 import { liveConfig } from '../config/runtime'
-import { AttendanceRows, connect, Employees, ManualAttendanceRows, SalarySettings, SyncLogs, UserSettings } from '../models/database'
+import { AttendanceRows, connect, Employees, ManualAttendanceRows, PayrollPlans, PayrollStatuses, SalarySettings, SyncLogs, UserSettings } from '../models/database'
 import { CachedAttendanceProvider, CresynAttendanceProvider, RetryableSyncError, type AttendanceProvider, type AttendanceQuery, type Owner } from '../providers/attendance'
 
 export const cache = new CachedAttendanceProvider()
@@ -44,6 +44,8 @@ export async function deletePersonalData(owner: Owner) {
     await AttendanceRows.deleteMany(owner, { session })
     await ManualAttendanceRows.deleteMany(owner, { session })
     await SalarySettings.deleteOne({ userId: owner.userId }, { session })
+    await PayrollPlans.deleteMany({ userId: owner.userId }, { session })
+    await PayrollStatuses.deleteMany({ userId: owner.userId }, { session })
     await UserSettings.deleteOne({ userId: owner.userId }, { session })
     await SyncLogs.deleteMany({ userId: owner.userId }, { session })
   })

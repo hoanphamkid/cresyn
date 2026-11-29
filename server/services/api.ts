@@ -9,6 +9,7 @@ import { AttendanceRows, connect, Employees, ManualAttendanceRows, PayrollPlans,
 import { AttendanceInputError, ImportAttendanceProvider, type Owner } from '../providers/attendance'
 import { cache, deletePersonalData, importRows, syncAttendance, syncStatus } from './sync'
 import { saveManualAttendance } from './manualAttendance'
+import { payrollSelections } from './payroll'
 
 const MAX_BODY = 1_500_000
 const loginPassword = z.string().min(1).max(128)
@@ -21,8 +22,10 @@ const loginSchema = z.union([
 const registerSchema = z.object({ email: emailSchema, password: passwordSchema, invite: z.string().min(1).max(2000) }).strict()
 const changeSchema = z.object({ current: z.string().min(1).max(128), password: passwordSchema }).strict()
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).refine((month) => month >= '1901-01' && month <= '9998-12')
-const payrollStatusSchema = z.object({ month: monthSchema, groupNumber: z.number().int().min(1).max(200), status: z.enum(['received', 'held']), dates: z.array(dateSchema).min(1).max(3).optional() }).strict()
-const payrollPlanSchema = z.object({ month: monthSchema, groupSize: z.union([z.literal(3), z.literal(7)]), dates: z.array(dateSchema).max(366) }).strict()
+const payrollStatusSchema = z.object({ month: monthSchema, groupNumber: z.number().int().min(1).max(200), status: z.enum(['received', 'held']) }).strict()
+const payrollPlanSchema = z.object({ month: monthSchema, groupNumber: z.number().int().min(1).max(200),
+  dates: z.array(dateSchema).max(31).refine((dates) => new Set(dates).size === dates.length),
+}).strict().refine((input) => input.dates.every((date) => date.startsWith(`${input.month}-`)))
 
 function json(body: unknown, status = 200, cookie?: string) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
@@ -210,25 +213,47 @@ export async function handleApi(request: Request) {
       case 'GET /salary': {
         const month = requestedMonth(url)
         const [rows, config, statuses, plan] = await Promise.all([cache.getAttendanceView({ ...owner, ...monthRange(month) }), settings(owner.userId),
-          PayrollStatuses.find({ userId: owner.userId, month }).select('groupNumber status dates -_id').lean(), PayrollPlans.findOne({ userId: owner.userId, month }).select('groupSize dates -_id').lean()])
+          PayrollStatuses.find({ userId: owner.userId, month }).select('groupNumber status -_id').lean(), PayrollPlans.findOne({ userId: owner.userId, month }).lean()])
         const statusByGroup = new Map(statuses.map((item) => [item.groupNumber, item]))
-        const selectedDates = plan ? (plan.dates ?? []) : undefined
-        const pay = estimateMonthPay(selectedDates ? rows.filter((row) => selectedDates.includes(row.date)) : rows, month, config)
-        const groups = groupPayrollDays(pay, config, selectedDates, plan?.groupSize ?? 3)
-        return json({ estimate: pay.estimate, config: config.salary, groupSize: plan?.groupSize ?? 3, selectedDates: selectedDates ?? pay.entries.map((row) => row.date), availableDates: pay.entries.map((row) => row.date), groups: groups.map((group) => {
-          const saved = statusByGroup.get(group.number)
-          const dates = selectedDates ? undefined : saved?.dates as string[] | undefined
-          return { ...group, status: saved?.status ?? 'held', ...(dates && { days: group.days.map((day, index) => ({ ...day, date: dates[index] ?? day.date })) }) }
-        }) })
+        const selections = payrollSelections(plan, estimateMonthPay(rows, month, config))
+        const selectedDates = new Set(selections.flatMap((group) => group.dates))
+        const pay = estimateMonthPay(rows.filter((row) => selectedDates.has(row.date)), month, config)
+        return json({ estimate: pay.estimate, config: config.salary, groups: groupPayrollDays(pay, config, selections).map((group) => ({
+          ...group, status: statusByGroup.get(group.number)?.status ?? 'held',
+        })) })
       }
       case 'PUT /salary/status': {
         const input = payrollStatusSchema.parse(await body(request))
-        await PayrollStatuses.updateOne({ userId: owner.userId, month: input.month, groupNumber: input.groupNumber }, { $set: { status: input.status, ...(input.dates && { dates: input.dates }) } }, { upsert: true })
+        await PayrollStatuses.updateOne({ userId: owner.userId, month: input.month, groupNumber: input.groupNumber }, { $set: { status: input.status } }, { upsert: true })
         return json({ ok: true, ...input })
       }
       case 'PUT /salary/plan': {
         const input = payrollPlanSchema.parse(await body(request))
-        await PayrollPlans.updateOne({ userId: owner.userId, month: input.month }, { $set: { groupSize: input.groupSize, dates: input.dates } }, { upsert: true })
+        await db.connection.transaction(async (session) => {
+          // Serialize changes across weeks, settings and personal-data deletion.
+          await Employees.updateOne(owner, { $set: { settingsUpdated: new Date() } }, { session })
+          const config = await settings(owner.userId)
+          const rows = await cache.getAttendanceView({ ...owner, ...monthRange(input.month) })
+          const pay = estimateMonthPay(rows, input.month, config)
+          const plan = await PayrollPlans.findOne({ userId: owner.userId, month: input.month }).session(session).lean()
+          const groups = payrollSelections(plan, pay)
+          const available = new Set(pay.entries.map((row) => row.date))
+          if (input.dates.some((date) => !available.has(date))) throw new HttpError(400, 'Chỉ chọn ngày trong bảng công kể từ ngày bắt đầu tính lương.')
+          const previous = new Set(groups.filter((group) => group.number < input.groupNumber).flatMap((group) => group.dates))
+          if (input.dates.some((date) => previous.has(date))) throw new HttpError(409, 'Ngày đã thuộc tuần trước. Vui lòng chọn ngày khác.')
+          let target = groups.find((group) => group.number === input.groupNumber)
+          if (!target) {
+            if (input.groupNumber !== Math.max(0, ...groups.map((group) => group.number)) + 1) throw new HttpError(400, 'Tuần không hợp lệ. Vui lòng tải lại trang.')
+            target = { number: input.groupNumber, dates: [] }
+            groups.push(target)
+          }
+          target.dates = [...input.dates].sort()
+          // A day moved into this week must no longer count in a later week.
+          for (const group of groups) if (group.number > input.groupNumber) group.dates = group.dates.filter((date) => !input.dates.includes(date))
+          await PayrollPlans.updateOne({ userId: owner.userId, month: input.month }, {
+            $set: { groups }, $unset: { groupSize: '', dates: '' },
+          }, { upsert: true, session })
+        })
         return json({ ok: true, ...input })
       }
       case 'GET /sync/status':
@@ -259,9 +284,11 @@ export async function handleApi(request: Request) {
         return json(await settings(owner.userId))
       }
       case 'GET /personal/export': {
-        const [rows, manualAttendance, config, history] = await Promise.all([cache.getAttendance(owner), cache.getManualAttendance(owner), settings(owner.userId),
-          SyncLogs.find({ userId: owner.userId }).select('source status count time -_id').sort({ time: -1 }).lean()])
-        return json({ account: { email: user.email, employeeId: owner.employeeId }, attendance: rows, manualAttendance, settings: config, history })
+        const [rows, manualAttendance, config, history, payrollPlans, payrollStatuses] = await Promise.all([cache.getAttendance(owner), cache.getManualAttendance(owner), settings(owner.userId),
+          SyncLogs.find({ userId: owner.userId }).select('source status count time -_id').sort({ time: -1 }).lean(),
+          PayrollPlans.find({ userId: owner.userId }).select('month groups groupSize dates -_id').lean(),
+          PayrollStatuses.find({ userId: owner.userId }).select('month groupNumber status -_id').lean()])
+        return json({ account: { email: user.email, employeeId: owner.employeeId }, attendance: rows, manualAttendance, settings: config, history, payrollPlans, payrollStatuses })
       }
       case 'DELETE /personal/data':
         await deletePersonalData(owner)

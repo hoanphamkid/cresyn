@@ -16,6 +16,55 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
 
+test('keeps nine chosen days in one week and preserves empty weeks on mobile', async ({ page }) => {
+  const request = page.request
+  process.env.AUTH_SECRET = 'browser-test-secret-used-only-in-test'
+  const headers = { Origin: 'http://127.0.0.1:5174' }
+  const employeeId = 'WEEK-CALENDAR'
+  const email = 'calendar-weeks@example.test'
+  const invite = await createInvite(employeeId, email)
+  expect((await request.post('/api/auth/register', { headers, data: { email, password, invite } })).ok()).toBe(true)
+  const dates = Array.from({ length: 11 }, (_, index) => `2026-10-${21 + index}`)
+  const rows = dates.map((date) => ({ ...fallback[1], employeeId, date }))
+  expect((await request.post('/api/attendance/import', { headers, data: rows })).ok()).toBe(true)
+  const config = await (await request.get('/api/settings')).json()
+  expect((await request.put('/api/settings', { headers, data: { ...config, payrollStartDate: dates[0], salary: { ...config.salary, night: 100 } } })).ok()).toBe(true)
+  await page.goto('/tien-luong')
+  const first = page.locator('.payroll-group').filter({ has: page.getByRole('heading', { name: 'Tuần 1', exact: true }) })
+  await first.getByRole('button', { name: 'Chỉnh ngày Tuần 1' }).click()
+  const picker = page.getByRole('dialog')
+  await picker.getByRole('button', { name: 'Ngày 30/10/2026', exact: true }).click()
+  await picker.getByRole('button', { name: 'Ngày 31/10/2026', exact: true }).click()
+  await expect(picker.getByText('9 ngày đã chọn', { exact: false })).toBeVisible()
+  await noOverflow(page)
+  await picker.getByRole('button', { name: 'Xác nhận ngày' }).click()
+  await expect(picker).toBeHidden()
+  await expect(first.locator('time')).toHaveCount(9)
+  await expect(first.locator('header strong')).toHaveText('900 ₫')
+  await page.reload()
+  await expect(first.locator('time')).toHaveCount(9)
+  await page.getByRole('button', { name: 'Thêm tuần', exact: true }).click()
+  await expect(picker.getByRole('button', { name: 'Ngày 21/10/2026', exact: true })).toBeDisabled()
+  await expect(picker.getByRole('button', { name: 'Ngày 29/10/2026', exact: true })).toHaveClass(/locked/)
+  await picker.getByRole('button', { name: 'Ngày 31/10/2026', exact: true }).click()
+  await picker.getByRole('button', { name: 'Xác nhận ngày' }).click()
+  const second = page.locator('.payroll-group').filter({ has: page.getByRole('heading', { name: 'Tuần 2', exact: true }) })
+  await expect(second.locator('time')).toHaveText(['Ngày 31/10'])
+  await first.getByRole('button', { name: 'Chỉnh ngày Tuần 1' }).click()
+  await picker.getByRole('button', { name: 'Bỏ chọn tất cả' }).click()
+  await expect(picker.getByRole('button', { name: 'Xác nhận ngày' })).toBeEnabled()
+  await picker.getByRole('button', { name: 'Xác nhận ngày' }).click()
+  await expect(first.locator('time')).toHaveCount(0)
+  await page.reload()
+  await expect(first.locator('header strong')).toHaveText('0 ₫')
+  await expect(second.locator('time')).toHaveText(['Ngày 31/10'])
+  await expect(second.locator('header strong')).toHaveText('100 ₫')
+  await page.setViewportSize({ width: 320, height: 740 })
+  await first.getByRole('button', { name: 'Chỉnh ngày Tuần 1' }).click()
+  await expect(picker.getByRole('button', { name: 'Xác nhận ngày' })).toBeVisible()
+  await noOverflow(page)
+})
+
 test('imports valid attendance and navigates all five screens on iPhone WebKit', async ({ page, request }) => {
   process.env.AUTH_SECRET = 'browser-test-secret-used-only-in-test'
   const file = process.env.CRESYN_TEST_IMPORT_PATH
@@ -83,7 +132,7 @@ test('imports valid attendance and navigates all five screens on iPhone WebKit',
     await expect(page.locator('.total-pay')).toHaveText('400.000 ₫')
     const week = page.locator('.payroll-group').first()
     await expect(week.getByRole('heading', { name: 'Tuần 1' })).toBeVisible()
-    await expect(week.locator('time')).toHaveText(['Ngày 13/11', 'Ngày 14/11', 'Ngày 15/11'])
+    await expect(week.locator('time')).toHaveText(['Ngày 13/11', 'Ngày 14/11'])
     await expect(week.locator('header strong')).toHaveText('400.000 ₫')
   }
   await noOverflow(page)
