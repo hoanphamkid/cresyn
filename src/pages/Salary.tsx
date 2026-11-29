@@ -80,6 +80,7 @@ export default function Salary() {
   const estimate = data?.estimate
   const byShift = estimate?.basis === 'shiftRates'
   const startMonth = settings.payrollStartDate?.slice(0, 7)
+  const pickerWeekNumber = data?.groups.find((group) => group.number === pickerGroup)?.weekNumber ?? data?.nextWeekNumber ?? 1
   const openPicker = (groupNumber: number) => { const group = data?.groups.find((item) => item.number === groupNumber); setPickerError(''); setPickerGroup(groupNumber); setPickerDates(group?.days.map((day) => day.date) ?? []) }
   const confirmPicker = async () => {
     if (!data || pickerGroup === null) return
@@ -131,19 +132,19 @@ export default function Salary() {
         {settings.payrollStartDate && <p>Bắt đầu tính từ {longDate(settings.payrollStartDate)}</p>}</div>
         {startMonth && startMonth !== month && <button className="text-btn" onClick={() => setMonth(startMonth)}>Về tháng bắt đầu</button>}
       </div>
-      <p className="payroll-plan-summary">Bấm bút để chọn ngày cho từng tuần. Số ngày do bạn chọn.</p>
+      <p className="payroll-plan-summary">Tuần được đánh số liên tiếp qua các tháng. Bấm bút để chọn ngày, kể cả khi tuần đang trống.</p>
       {attendanceError && <ErrorBlock error={attendanceError} retry={refresh} />}
       {statusError && <ErrorBlock error={statusError} />}
       {data.groups.length ? <div className="payroll-groups">{data.groups.map((group) => { const status = statusOverrides[group.number] ?? group.status ?? 'held'; const nextStatus = status === 'received' ? 'held' : 'received'; return <article key={group.number} className={`payroll-group payroll-${status}`}>
-        <header><div><h3>Tuần {group.number}</h3><button type="button" className={`payroll-status payroll-status-${status}`} disabled={statusSaving !== null}
+        <header><div><h3>Tuần {group.weekNumber}</h3><button type="button" className={`payroll-status payroll-status-${status}`} disabled={statusSaving !== null}
           onClick={() => { setStatusError(''); setStatusSaving(group.number); void api('/salary/status', { method: 'PUT', data: { month, groupNumber: group.number, status: nextStatus } }).then(() => setStatusOverrides((current) => ({ ...current, [group.number]: nextStatus }))).catch((error: Error) => setStatusError(error.message)).finally(() => setStatusSaving(null)) }}>
-          {status === 'received' ? 'Đã nhận' : 'Đang giữ lương'}</button></div><button type="button" className="payroll-edit-days" disabled={!attendanceData} onClick={() => openPicker(group.number)} aria-label={`Chỉnh ngày Tuần ${group.number}`}><Pencil size={16} /></button><strong>{money(group.total)}</strong></header>
+          {status === 'received' ? 'Đã nhận' : 'Đang giữ lương'}</button></div><button type="button" className="payroll-edit-days" disabled={!attendanceData} onClick={() => openPicker(group.number)} aria-label={`Chỉnh ngày Tuần ${group.weekNumber}`}><Pencil size={16} /></button><strong>{money(group.total)}</strong></header>
         <p className="payroll-plan-summary">{group.days.length ? `${group.days.length} ngày đã chọn` : 'Chưa chọn ngày công. Bấm bút để thêm ngày.'}</p>
         <ul>{group.days.map(({ date, amount }, index) => <li key={`${group.number}-${index}`}><time dateTime={date}>Ngày {shortDate(date)}</time>
           {amount === null ? <span aria-label="Chưa có lương dự kiến">—</span> : <strong>{money(amount)}</strong>}</li>)}</ul>
       </article>})}</div> : <p className="muted">Tháng này nằm trước ngày bắt đầu tính lương.</p>}
       {(!settings.payrollStartDate || month >= settings.payrollStartDate.slice(0, 7)) && <button type="button" className="btn btn-secondary payroll-add-week" disabled={!attendanceData} onClick={() => openPicker(Math.max(0, ...data.groups.map((group) => group.number)) + 1)}><Plus size={16} />Thêm tuần</button>}
-      {pickerGroup !== null && attendanceData && <PayrollDatePicker month={month} rows={attendanceData.rows} selected={pickerDates} locked={data.groups.filter((group) => group.number < pickerGroup).flatMap((group) => group.days.map((day) => day.date))} groupNumber={pickerGroup} startDate={settings.payrollStartDate} saving={pickerSaving} error={pickerError} onChange={setPickerDates} onConfirm={() => void confirmPicker()} onClose={() => { if (!pickerSaving) setPickerGroup(null) }} />}
+      {pickerGroup !== null && attendanceData && <PayrollDatePicker month={month} rows={attendanceData.rows} selected={pickerDates} locked={data.groups.filter((group) => group.number < pickerGroup).flatMap((group) => group.days.map((day) => day.date))} groupNumber={pickerWeekNumber} startDate={settings.payrollStartDate} saving={pickerSaving} error={pickerError} onChange={setPickerDates} onConfirm={() => void confirmPicker()} onClose={() => { if (!pickerSaving) setPickerGroup(null) }} />}
     </section></>}
   </>
 }

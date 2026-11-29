@@ -9,7 +9,7 @@ import { AttendanceRows, connect, Employees, ManualAttendanceRows, PayrollPlans,
 import { AttendanceInputError, ImportAttendanceProvider, type Owner } from '../providers/attendance'
 import { cache, deletePersonalData, importRows, syncAttendance, syncStatus } from './sync'
 import { saveManualAttendance } from './manualAttendance'
-import { payrollSelections } from './payroll'
+import { payrollSelections, precedingPayrollWeeks } from './payroll'
 
 const MAX_BODY = 1_500_000
 const loginPassword = z.string().min(1).max(128)
@@ -216,10 +216,12 @@ export async function handleApi(request: Request) {
           PayrollStatuses.find({ userId: owner.userId, month }).select('groupNumber status -_id').lean(), PayrollPlans.findOne({ userId: owner.userId, month }).lean()])
         const statusByGroup = new Map(statuses.map((item) => [item.groupNumber, item]))
         const selections = payrollSelections(plan, estimateMonthPay(rows, month, config))
+        const weekOffset = await precedingPayrollWeeks(owner, month, config.payrollStartDate)
         const selectedDates = new Set(selections.flatMap((group) => group.dates))
         const pay = estimateMonthPay(rows.filter((row) => selectedDates.has(row.date)), month, config)
-        return json({ estimate: pay.estimate, config: config.salary, groups: groupPayrollDays(pay, config, selections).map((group) => ({
-          ...group, status: statusByGroup.get(group.number)?.status ?? 'held',
+        return json({ estimate: pay.estimate, config: config.salary, nextWeekNumber: weekOffset + selections.length + 1,
+          groups: groupPayrollDays(pay, config, selections).map((group, index) => ({
+          ...group, weekNumber: weekOffset + index + 1, status: statusByGroup.get(group.number)?.status ?? 'held',
         })) })
       }
       case 'PUT /salary/status': {
