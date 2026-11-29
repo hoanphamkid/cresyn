@@ -8,5 +8,3 @@ private-data/
 cresyn-attendance.json
 test-results/
 playwright-report/
-
-.vercel/
