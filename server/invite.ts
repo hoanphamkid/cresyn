@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { createInvite } from './middleware/auth'
+import { createInvite } from './middleware/auth.js'
 
 const [employeeId, email] = process.argv.slice(2)
 if (!employeeId || !email) {

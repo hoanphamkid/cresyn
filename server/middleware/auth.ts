@@ -3,9 +3,9 @@ import { promisify } from 'node:util'
 import { jwtVerify, SignJWT } from 'jose'
 import mongoose, { type Types } from 'mongoose'
 import { z } from 'zod'
-import { employeeIdSchema } from '../../shared/schemas'
-import { authSecret } from '../config/runtime'
-import { RateLimits, Users } from '../models/database'
+import { employeeIdSchema } from '../../shared/schemas.js'
+import { authSecret } from '../config/runtime.js'
+import { RateLimits, Users } from '../models/database.js'
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message) }

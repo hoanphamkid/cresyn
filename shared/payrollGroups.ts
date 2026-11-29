@@ -1,5 +1,5 @@
-import { estimateSalary, monthRange, type Attendance, type Settings } from './attendance'
-import { estimateDailyRate, estimateSalaryFromAttendance } from './paidShifts'
+import { estimateSalary, monthRange, type Attendance, type Settings } from './attendance.js'
+import { estimateDailyRate, estimateSalaryFromAttendance } from './paidShifts.js'
 
 export type PayrollSelection = { number: number; dates: string[] }
 

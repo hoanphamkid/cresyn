@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
-import { handleApi } from '../server/services/api'
+import { handleApi } from '../server/services/api.js'
 
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse) {
   const scheme = process.env.VERCEL ? 'https' : 'http'

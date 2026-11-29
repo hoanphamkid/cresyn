@@ -1,5 +1,5 @@
 import { createServer } from 'vite'
-import handler from '../api/dispatch'
+import handler from '../api/dispatch.js'
 
 export async function startDev() {
   const server = await createServer({

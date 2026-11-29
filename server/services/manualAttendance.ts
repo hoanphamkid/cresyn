@@ -1,8 +1,8 @@
-import { manualAttendanceFields } from '../../shared/attendance'
-import type { ManualAttendanceInput } from '../../shared/schemas'
-import { HttpError } from '../middleware/auth'
-import { AttendanceRows, connect, Employees, ManualAttendanceRows } from '../models/database'
-import type { Owner } from '../providers/attendance'
+import { manualAttendanceFields } from '../../shared/attendance.js'
+import type { ManualAttendanceInput } from '../../shared/schemas.js'
+import { HttpError } from '../middleware/auth.js'
+import { AttendanceRows, connect, Employees, ManualAttendanceRows } from '../models/database.js'
+import type { Owner } from '../providers/attendance.js'
 
 export async function saveManualAttendance(owner: Owner, date: string, update: ManualAttendanceInput) {
   const db = await connect()

@@ -1,5 +1,5 @@
-import type { Attendance, SalarySettings } from './schemas'
-export type { Attendance, SalarySettings, Settings } from './schemas'
+import type { Attendance, SalarySettings } from './schemas.js'
+export type { Attendance, SalarySettings, Settings } from './schemas.js'
 
 export const TIMEZONE = 'Asia/Ho_Chi_Minh'
 export const defaultSalary = { day: 0, night: 0, sunday: 0, overtimeRate: 0, overtimeAfter: 0, breakMinutes: 0, allowance: 0, bonus: 0, deduction: 0 }

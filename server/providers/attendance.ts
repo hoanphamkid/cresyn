@@ -1,8 +1,8 @@
 import { type ClientSession, type Types } from 'mongoose'
-import { manualAttendanceFields, TIMEZONE, type AttendanceView, type ManualAttendanceEntry } from '../../shared/attendance'
-import { importSchema, type Attendance } from '../../shared/schemas'
-import { AttendanceRows, Employees, ManualAttendanceRows } from '../models/database'
-import { parseDevExpress } from '../parsers/devexpress'
+import { manualAttendanceFields, TIMEZONE, type AttendanceView, type ManualAttendanceEntry } from '../../shared/attendance.js'
+import { importSchema, type Attendance } from '../../shared/schemas.js'
+import { AttendanceRows, Employees, ManualAttendanceRows } from '../models/database.js'
+import { parseDevExpress } from '../parsers/devexpress.js'
 
 export class AttendanceInputError extends Error {}
 

@@ -1,5 +1,5 @@
-import { duration, estimateSalary, shiftOf, type Attendance, type SalarySettings } from './attendance'
-import type { PaidShiftsSettings, ShiftRates } from './schemas'
+import { duration, estimateSalary, shiftOf, type Attendance, type SalarySettings } from './attendance.js'
+import type { PaidShiftsSettings, ShiftRates } from './schemas.js'
 
 export const paidShiftKinds = ['dayLong', 'dayStandard', 'nightLong', 'nightStandard', 'sundayDay', 'sundayNight'] as const
 type PaidShiftKind = (typeof paidShiftKinds)[number]

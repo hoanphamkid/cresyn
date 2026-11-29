@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import mongoose from 'mongoose'
-import { employeeIdSchema } from '../shared/schemas'
-import { localMongoUriPath } from './config/runtime'
-import { emailSchema } from './middleware/auth'
-import { connect, Users } from './models/database'
+import { employeeIdSchema } from '../shared/schemas.js'
+import { localMongoUriPath } from './config/runtime.js'
+import { emailSchema } from './middleware/auth.js'
+import { connect, Users } from './models/database.js'
 
 const [action, rawEmail, rawEmployeeId, local, ...extra] = process.argv.slice(2)
 const email = emailSchema.safeParse(rawEmail)

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
-import { localMongoUriPath } from './config/runtime'
-import { startDev } from './dev'
+import { localMongoUriPath } from './config/runtime.js'
+import { startDev } from './dev.js'
 
 await mkdir('.local/mongodb', { recursive: true })
 if (!process.env.AUTH_SECRET) {

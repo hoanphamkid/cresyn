@@ -1,6 +1,6 @@
 import { load } from 'cheerio'
 import JSON5 from 'json5'
-import { attendanceSchema, type Attendance } from '../../shared/schemas'
+import { attendanceSchema, type Attendance } from '../../shared/schemas.js'
 
 const table = 'PlaceHolderBody_ucBCLT_View1_gridView_DXMainTable'
 

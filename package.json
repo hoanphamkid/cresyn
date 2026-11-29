@@ -9,7 +9,7 @@
     "dev:local": "tsx --env-file-if-exists=.env server/local.ts",
     "invite": "tsx --env-file-if-exists=.env server/invite.ts",
     "attendance-access": "tsx --env-file-if-exists=.env server/attendance-access.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.api.json",
     "test": "vitest run",
     "test:browser": "playwright test",
     "build": "vite build"

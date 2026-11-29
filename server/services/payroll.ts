@@ -1,7 +1,7 @@
-import type { PayrollSelection } from '../../shared/payrollGroups'
-import { estimateMonthPay } from '../../shared/payrollGroups'
-import { AttendanceRows, ManualAttendanceRows, PayrollPlans } from '../models/database'
-import type { Owner } from '../providers/attendance'
+import type { PayrollSelection } from '../../shared/payrollGroups.js'
+import { estimateMonthPay } from '../../shared/payrollGroups.js'
+import { AttendanceRows, ManualAttendanceRows, PayrollPlans } from '../models/database.js'
+import type { Owner } from '../providers/attendance.js'
 
 type StoredPlan = { groups?: PayrollSelection[] | null; dates?: string[]; groupSize?: number | null }
 

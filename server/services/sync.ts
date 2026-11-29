@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import { type ClientSession } from 'mongoose'
-import { addMonths, localDate, type Attendance } from '../../shared/attendance'
-import { liveConfig } from '../config/runtime'
-import { AttendanceRows, connect, Employees, ManualAttendanceRows, PayrollPlans, PayrollStatuses, SalarySettings, SyncLogs, UserSettings } from '../models/database'
-import { CachedAttendanceProvider, CresynAttendanceProvider, RetryableSyncError, type AttendanceProvider, type AttendanceQuery, type Owner } from '../providers/attendance'
+import { addMonths, localDate, type Attendance } from '../../shared/attendance.js'
+import { liveConfig } from '../config/runtime.js'
+import { AttendanceRows, connect, Employees, ManualAttendanceRows, PayrollPlans, PayrollStatuses, SalarySettings, SyncLogs, UserSettings } from '../models/database.js'
+import { CachedAttendanceProvider, CresynAttendanceProvider, RetryableSyncError, type AttendanceProvider, type AttendanceQuery, type Owner } from '../providers/attendance.js'
 
 export const cache = new CachedAttendanceProvider()
 const epoch = new Date(0)

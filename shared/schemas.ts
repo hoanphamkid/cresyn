@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { paidShiftKinds, totalPaidShifts } from './paidShifts'
+import { paidShiftKinds, totalPaidShifts } from './paidShifts.js'
 
 export const dateSchema = z.iso.date()
 export const employeeIdSchema = z.string().trim().regex(/^[\p{L}\d_-]{1,64}$/u, 'Mã nhân viên không hợp lệ')
