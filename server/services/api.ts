@@ -212,7 +212,7 @@ export async function handleApi(request: Request) {
         const [rows, config, statuses, plan] = await Promise.all([cache.getAttendanceView({ ...owner, ...monthRange(month) }), settings(owner.userId),
           PayrollStatuses.find({ userId: owner.userId, month }).select('groupNumber status dates -_id').lean(), PayrollPlans.findOne({ userId: owner.userId, month }).select('groupSize dates -_id').lean()])
         const statusByGroup = new Map(statuses.map((item) => [item.groupNumber, item]))
-        const selectedDates = plan?.dates?.length ? plan.dates : undefined
+        const selectedDates = plan ? (plan.dates ?? []) : undefined
         const pay = estimateMonthPay(selectedDates ? rows.filter((row) => selectedDates.includes(row.date)) : rows, month, config)
         const groups = groupPayrollDays(pay, config, selectedDates, plan?.groupSize ?? 3)
         return json({ estimate: pay.estimate, config: config.salary, groupSize: plan?.groupSize ?? 3, selectedDates: selectedDates ?? pay.entries.map((row) => row.date), availableDates: pay.entries.map((row) => row.date), groups: groups.map((group) => {

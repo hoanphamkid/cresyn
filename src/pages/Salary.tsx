@@ -10,12 +10,13 @@ import type { Salary as SalaryData } from '../types'
 import { hours, longDate, money, shortDate } from '../utils/format'
 import { monthRange, missing, shiftOf, type Attendance as AttendanceRow } from '../../shared/attendance'
 
-function PayrollDatePicker({ month, rows, selected, onChange, onConfirm, onClose }: { month: string; rows: AttendanceRow[]; selected: string[]; onChange: (dates: string[]) => void; onConfirm: () => void; onClose: () => void }) {
+function PayrollDatePicker({ month, rows, selected, locked, onChange, onConfirm, onClose }: { month: string; rows: AttendanceRow[]; selected: string[]; locked: string[]; onChange: (dates: string[]) => void; onConfirm: () => void; onClose: () => void }) {
   const start = new Date(`${month}-01T00:00:00Z`)
   const offset = (start.getUTCDay() + 6) % 7
   const days = Number(monthRange(month).to.slice(8))
   const lookup = new Map(rows.map((row) => [row.date, row]))
   const picked = new Set(selected)
+  const lockedDates = new Set(locked)
   return <div className="payroll-picker-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <section className="payroll-picker panel" role="dialog" aria-modal="true" aria-labelledby="payroll-picker-title">
       <header><div><h2 id="payroll-picker-title">Chọn ngày công</h2><p>Tích các ngày thuộc tuần này rồi xác nhận.</p></div><button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng"><X size={18} /></button></header>
@@ -25,7 +26,8 @@ function PayrollDatePicker({ month, rows, selected, onChange, onConfirm, onClose
           const date = `${month}-${String(index + 1).padStart(2, '0')}`
           const row = lookup.get(date)
           const active = picked.has(date)
-          return <button type="button" key={date} disabled={!row} className={`payroll-picker-day ${active ? 'selected' : ''} ${row ? `calendar-${missing(row) ? 'missing' : shiftOf(row)}` : 'empty'}`} onClick={() => onChange(active ? selected.filter((item) => item !== date) : [...selected, date].sort())}>
+          const isLocked = lockedDates.has(date)
+          return <button type="button" key={date} disabled={!row || isLocked} className={`payroll-picker-day ${active ? 'selected' : ''} ${isLocked ? 'locked' : ''} ${row ? `calendar-${missing(row) ? 'missing' : shiftOf(row)}` : 'empty'}`} onClick={() => onChange(active ? selected.filter((item) => item !== date) : [...selected, date].sort())}>
             <b>{index + 1}</b><span>{row ? missing(row) ? 'Thiếu dữ liệu' : shiftOf(row) === 'night' ? 'Ca đêm' : 'Ca ngày' : 'Chưa có dữ liệu'}</span>{active && <Check size={14} />}
           </button>
         })}
@@ -77,7 +79,7 @@ export default function Salary() {
   const startMonth = settings.payrollStartDate?.slice(0, 7)
   const openPicker = (groupNumber: number) => { const group = data?.groups.find((item) => item.number === groupNumber); setPickerGroup(groupNumber); setPickerDates(group?.days.map((day) => day.date) ?? []) }
   const confirmPicker = async () => {
-    if (!data || pickerGroup === null || !pickerDates.length) return
+    if (!data || pickerGroup === null) return
     const before = data.groups.slice(0, pickerGroup - 1).flatMap((group) => group.days.map((day) => day.date))
     const after = data.groups.slice(pickerGroup).flatMap((group) => group.days.map((day) => day.date))
     const current = data.groups[pickerGroup - 1]?.days.map((day) => day.date) ?? []
@@ -136,7 +138,7 @@ export default function Salary() {
         <ul>{group.days.map(({ date, amount }, index) => <li key={`${group.number}-${index}`}><time dateTime={date}>Ngày {shortDate(date)}</time>
           {amount === null ? <span aria-label="Chưa có lương dự kiến">—</span> : <strong>{money(amount)}</strong>}</li>)}</ul>
       </article>})}</div> : <p className="muted">Tháng này nằm trước ngày bắt đầu tính lương.</p>}
-      {pickerGroup !== null && attendanceData && <PayrollDatePicker month={month} rows={attendanceData.rows} selected={pickerDates} onChange={setPickerDates} onConfirm={() => void confirmPicker()} onClose={() => setPickerGroup(null)} />}
+      {pickerGroup !== null && attendanceData && <PayrollDatePicker month={month} rows={attendanceData.rows} selected={pickerDates} locked={data.groups.slice(0, pickerGroup - 1).flatMap((group) => group.days.map((day) => day.date))} onChange={setPickerDates} onConfirm={() => void confirmPicker()} onClose={() => setPickerGroup(null)} />}
     </section></>}
   </>
 }

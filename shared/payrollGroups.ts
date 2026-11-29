@@ -28,8 +28,8 @@ export function groupPayrollDays(month: ReturnType<typeof estimateMonthPay>, set
   const anchor = dayTime(month.anchor)
   const end = dayTime(month.end)
   const groupSizeDays = configuredSize === 7 ? 7 : 3
-  const customDates = Boolean(selectedDates?.length)
-  const dates = customDates ? selectedDates!.filter((date) => date >= month.start && date <= month.end).sort() : Array.from({ length: Math.max(0, Math.floor((end - dayTime(month.start)) / dayMs) + 1) }, (_, index) => new Date(dayTime(month.start) + index * dayMs).toISOString().slice(0, 10))
+  const customDates = selectedDates !== undefined
+  const dates = customDates ? selectedDates.filter((date) => date >= month.start && date <= month.end).sort() : Array.from({ length: Math.max(0, Math.floor((end - dayTime(month.start)) / dayMs) + 1) }, (_, index) => new Date(dayTime(month.start) + index * dayMs).toISOString().slice(0, 10))
   const groups: PayrollGroup[] = []
   let overtimeSeconds = 0
   let roundedOvertime = 0
