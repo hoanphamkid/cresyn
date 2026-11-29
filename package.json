@@ -1,0 +1,43 @@
+{
+  "name": "cresyn-work",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=.env server/dev.ts",
+    "dev:local": "tsx --env-file-if-exists=.env server/local.ts",
+    "invite": "tsx --env-file-if-exists=.env server/invite.ts",
+    "attendance-access": "tsx --env-file-if-exists=.env server/attendance-access.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "cheerio": "^1.1.2",
+    "jose": "^6.1.0",
+    "json5": "^2.2.3",
+    "lucide-react": "^0.577.0",
+    "mongoose": "^9.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router": "^7.12.0",
+    "recharts": "^3.6.0",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "mongodb-memory-server": "^11.0.0",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.3.0",
+    "vitest": "4.0.18"
+  }
+}
