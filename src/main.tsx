@@ -27,15 +27,24 @@ function App() {
 
   const initialize = useCallback(async () => {
     setError('')
-    try {
-      const user = await api<Profile>('/profile')
-      const prefs = await api<Settings>('/settings')
-      setProfile(user); setSettings(prefs)
-      setMonth(user.latestDate?.slice(0, 7) ?? localDate().slice(0, 7))
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) setProfile(null)
-      else setError((error as Error).message)
-    } finally { setInitial(false) }
+    let failure: unknown
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const user = await api<Profile>('/profile')
+        const prefs = await api<Settings>('/settings')
+        setProfile(user); setSettings(prefs)
+        setMonth(user.latestDate?.slice(0, 7) ?? localDate().slice(0, 7))
+        setInitial(false)
+        return
+      } catch (error) {
+        failure = error
+        if (!(error instanceof ApiError && error.status === 503) || attempt === 2) break
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
+      }
+    }
+    if (failure instanceof ApiError && failure.status === 401) setProfile(null)
+    else setError((failure as Error)?.message ?? 'Không thể tải dữ liệu. Vui lòng thử lại.')
+    setInitial(false)
   }, [])
   useEffect(() => { void initialize() }, [initialize])
 
