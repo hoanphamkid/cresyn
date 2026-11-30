@@ -78,7 +78,10 @@ let connection: Promise<typeof mongoose> | undefined
 export function connect() {
   const uri = process.env.MONGODB_URI
   if (!uri) throw new Error('MONGODB_URI chưa được cấu hình.')
-  connection ??= mongoose.connect(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 8 })
+  // Atlas DNS/TLS negotiation can take several seconds on a cold Vercel instance.
+  // Keep the connection alive across warm invocations while giving cold starts
+  // enough time to select a server before the API returns a transient 503.
+  connection ??= mongoose.connect(uri, { serverSelectionTimeoutMS: 15_000, connectTimeoutMS: 10_000, maxPoolSize: 8 })
     .then(async (db) => {
   await Promise.all([Users, Employees, AttendanceRows, ManualAttendanceRows, SalarySettings, PayrollStatuses, PayrollPlans, UserSettings, SyncLogs, RateLimits].map((entry) => entry.init()))
       return db
